@@ -1,0 +1,86 @@
+name: CD
+
+# Publica no cluster Kubernetes a cada merge na main (ou manualmente), depois de o CI passar.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-revenda-vendas
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy no Kubernetes
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: producao
+    env:
+      SERVICO: revenda-vendas
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build da imagem
+        run: |
+          echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          docker build -t "$SERVICO:${GITHUB_SHA::7}" .
+          docker save "$SERVICO:${GITHUB_SHA::7}" | gzip > imagem.tar.gz
+
+      - name: Configura acesso SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+          printf "Host alvo\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n" \
+            "${{ secrets.SSH_HOST }}" "${{ secrets.SSH_USER }}" > ~/.ssh/config
+
+      - name: Envia a imagem para o cluster (k3s)
+        run: ssh alvo "gunzip -c | sudo k3s ctr images import -" < imagem.tar.gz
+
+      - name: Atualiza os segredos no cluster
+        env:
+          DB_PASSWORD: ${{ secrets.VENDAS_DB_PASSWORD }}
+          TOKEN_SERVICO: ${{ secrets.TOKEN_SERVICO }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+        run: |
+          kubectl create secret generic "$SERVICO-segredos" --namespace revenda \
+            --from-literal=DB_PASSWORD="$DB_PASSWORD" \
+            --from-literal=TOKEN_SERVICO="$TOKEN_SERVICO" \
+            --from-literal=WEBHOOK_SECRET="$WEBHOOK_SECRET" \
+            --dry-run=client -o yaml > segredo.yaml
+          ssh alvo "kubectl create namespace revenda --dry-run=client -o yaml | kubectl apply -f - && kubectl apply -f -" < segredo.yaml
+          rm segredo.yaml
+
+      - name: Aplica os manifestos (Deployment, Service, HPA, banco)
+        run: |
+          sed -i "s/newTag: .*/newTag: $TAG/" k8s/kustomization.yaml
+          kubectl kustomize k8s > manifestos.yaml
+          ssh alvo "kubectl apply -f -" < manifestos.yaml
+          ssh alvo "kubectl -n revenda rollout status deployment/$SERVICO --timeout=180s"
+
+      - name: Teste de fumaça pelo API Gateway
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS "http://${{ secrets.SSH_HOST }}/api/v1/veiculos/a-venda" > /dev/null; then
+              echo "Serviço de vendas respondendo pelo gateway"; exit 0
+            fi
+            sleep 5
+          done
+          ssh alvo "kubectl -n revenda get pods && kubectl -n revenda logs deployment/$SERVICO --tail 50"
+          exit 1
+
+      - name: Resumo
+        run: |
+          {
+            echo "### Deploy concluído ($TAG)"
+            echo "- Swagger: http://${{ secrets.SSH_HOST }}/vendas/docs"
+            echo "- Veículos à venda: http://${{ secrets.SSH_HOST }}/api/v1/veiculos/a-venda"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,25 @@
+{
+  "nome": "veiculo-publicado",
+  "descricao": "O software principal avisa o serviço de vendas que um veículo foi cadastrado ou editado.",
+  "quem_envia": "revenda-principal",
+  "quem_recebe": "revenda-vendas",
+  "metodo": "PUT",
+  "caminho": "/internal/veiculos/{veiculo_id}",
+  "cabecalhos": ["X-Token-Servico"],
+  "campos": {
+    "marca": "string",
+    "modelo": "string",
+    "ano": "integer",
+    "cor": "string",
+    "preco": "string decimal com 2 casas",
+    "versao": "integer, cresce a cada edição"
+  },
+  "exemplo": {
+    "marca": "Honda",
+    "modelo": "Civic EXL",
+    "ano": 2021,
+    "cor": "Preto",
+    "preco": "115000.00",
+    "versao": 1
+  }
+}

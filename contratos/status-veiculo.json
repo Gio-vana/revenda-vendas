@@ -1,0 +1,19 @@
+{
+  "nome": "status-veiculo",
+  "descricao": "O serviço de vendas avisa o software principal que o status do veículo mudou por causa de uma venda.",
+  "quem_envia": "revenda-vendas",
+  "quem_recebe": "revenda-principal",
+  "metodo": "PUT",
+  "caminho": "/internal/veiculos/{veiculo_id}/status",
+  "cabecalhos": ["X-Token-Servico"],
+  "campos": {
+    "status": "RESERVADO | VENDIDO | A_VENDA",
+    "venda_id": "string (uuid)",
+    "ocorrido_em": "string (data e hora ISO 8601)"
+  },
+  "exemplo": {
+    "status": "RESERVADO",
+    "venda_id": "7d1f0f9e-1b7a-4c55-9a51-0b6f3c1d2e4a",
+    "ocorrido_em": "2026-12-14T15:30:00+00:00"
+  }
+}

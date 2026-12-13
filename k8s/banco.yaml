@@ -1,0 +1,89 @@
+# PostgreSQL exclusivo do serviço de venda de veículos. O software principal usa outro banco, em outro pod.
+# A senha vem do Secret revenda-vendas-segredos, criado pelo pipeline de deploy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-vendas
+  namespace: revenda
+spec:
+  selector:
+    app: postgres-vendas
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-vendas
+  namespace: revenda
+spec:
+  serviceName: postgres-vendas
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres-vendas
+  template:
+    metadata:
+      labels:
+        app: postgres-vendas
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: vendas
+            - name: POSTGRES_USER
+              value: vendas
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: revenda-vendas-segredos
+                  key: DB_PASSWORD
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          volumeMounts:
+            - name: dados
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "vendas", "-d", "vendas"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "vendas", "-d", "vendas"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+  volumeClaimTemplates:
+    - metadata:
+        name: dados
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+# Só o serviço de vendas acessa este banco
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-vendas-somente-vendas
+  namespace: revenda
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres-vendas
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: revenda-vendas
+      ports:
+        - port: 5432

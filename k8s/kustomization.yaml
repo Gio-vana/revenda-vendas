@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: revenda
+resources:
+  - namespace.yaml
+  - banco.yaml
+  - vendas.yaml
+images:
+  # o pipeline troca a tag pelo commit que está sendo publicado
+  - name: revenda-vendas
+    newTag: local

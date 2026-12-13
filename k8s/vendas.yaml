@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: revenda-vendas-config
+  namespace: revenda
+data:
+  PRINCIPAL_URL: http://revenda-principal:8000
+  ROOT_PATH: /vendas
+  TIMEOUT_SEGUNDOS: "3"
+  OUTBOX_INTERVALO_SEGUNDOS: "2"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: revenda-vendas
+  namespace: revenda
+spec:
+  # o número de réplicas é controlado pelo HPA abaixo
+  selector:
+    matchLabels:
+      app: revenda-vendas
+  template:
+    metadata:
+      labels:
+        app: revenda-vendas
+    spec:
+      containers:
+        - name: api
+          image: revenda-vendas:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: revenda-vendas-config
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: revenda-vendas-segredos
+                  key: DB_PASSWORD
+            - name: TOKEN_SERVICO
+              valueFrom:
+                secretKeyRef:
+                  name: revenda-vendas-segredos
+                  key: TOKEN_SERVICO
+            - name: WEBHOOK_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: revenda-vendas-segredos
+                  key: WEBHOOK_SECRET
+            - name: DATABASE_URL
+              value: postgresql+psycopg://vendas:$(DB_PASSWORD)@postgres-vendas:5432/vendas
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: revenda-vendas
+  namespace: revenda
+spec:
+  selector:
+    app: revenda-vendas
+  ports:
+    - port: 8000
+      targetPort: 8000
+---
+# Picos de acesso às listagens e compras: o Kubernetes sobe mais réplicas deste serviço
+# quando a CPU média passa de 70% e volta a uma quando a procura cai.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: revenda-vendas
+  namespace: revenda
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: revenda-vendas
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
