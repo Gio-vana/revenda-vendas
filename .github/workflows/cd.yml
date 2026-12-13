@@ -25,7 +25,7 @@ jobs:
     env:
       SERVICO: revenda-vendas
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build da imagem
         run: |
@@ -56,12 +56,14 @@ jobs:
             --from-literal=TOKEN_SERVICO="$TOKEN_SERVICO" \
             --from-literal=WEBHOOK_SECRET="$WEBHOOK_SECRET" \
             --dry-run=client -o yaml > segredo.yaml
+          echo "SEGREDOS_HASH=$(sha256sum segredo.yaml | cut -c1-12)" >> "$GITHUB_ENV"
           ssh alvo "kubectl create namespace revenda --dry-run=client -o yaml | kubectl apply -f - && kubectl apply -f -" < segredo.yaml
           rm segredo.yaml
 
       - name: Aplica os manifestos (Deployment, Service, HPA, banco)
         run: |
           sed -i "s/newTag: .*/newTag: $TAG/" k8s/kustomization.yaml
+          sed -i "s/revenda\/segredos-hash: .*/revenda\/segredos-hash: \"$SEGREDOS_HASH\"/" k8s/*.yaml
           kubectl kustomize k8s > manifestos.yaml
           ssh alvo "kubectl apply -f -" < manifestos.yaml
           ssh alvo "kubectl -n revenda rollout status deployment/$SERVICO --timeout=180s"

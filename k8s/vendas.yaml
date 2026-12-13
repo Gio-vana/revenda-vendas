@@ -23,6 +23,9 @@ spec:
     metadata:
       labels:
         app: revenda-vendas
+      annotations:
+        # o pipeline troca pelo hash dos segredos: mudou um segredo, os pods reiniciam para ler o valor novo
+        revenda/segredos-hash: "local"
     spec:
       containers:
         - name: api
