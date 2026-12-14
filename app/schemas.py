@@ -4,7 +4,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 Preco = Annotated[
     Decimal, Field(gt=0, max_digits=12, decimal_places=2), AfterValidator(lambda v: v.quantize(Decimal("0.01")))
@@ -20,6 +20,13 @@ def cpf_valido(cpf: str) -> bool:
         if digito != int(cpf[tamanho]):
             return False
     return True
+
+
+def mascarar_cpf(cpf: str) -> str:
+    """Mantém só os seis dígitos do meio, no formato ***.982.247-**."""
+    if len(cpf) != 11:
+        return "***.***.***-**"
+    return f"***.{cpf[3:6]}.{cpf[6:9]}-**"
 
 
 class VeiculoSaida(BaseModel):
@@ -55,7 +62,7 @@ class VendaSaida(BaseModel):
 
     id: str
     veiculo_id: str
-    cpf_comprador: str
+    cpf_comprador: str = Field(description="CPF de quem comprou, mascarado (LGPD)", examples=["***.982.247-**"])
     data_venda: date
     preco: Decimal
     status: str
@@ -64,6 +71,10 @@ class VendaSaida(BaseModel):
     efetivada_em: datetime | None
     cancelada_em: datetime | None
     veiculo: VeiculoSaida
+
+    @field_serializer("cpf_comprador")
+    def _mascarar(self, cpf: str) -> str:
+        return mascarar_cpf(cpf)
 
 
 class StatusPagamento(StrEnum):

@@ -2,6 +2,7 @@ import threading
 
 import pytest
 
+from app.schemas import mascarar_cpf
 from tests.conftest import CPF
 
 
@@ -21,7 +22,7 @@ def test_venda_efetuada_conclui_a_saga(client, publicar, comprar, pagar):
     assert compra.status_code == 201
     venda = compra.json()
     assert venda["status"] == "AGUARDANDO_PAGAMENTO"
-    assert venda["cpf_comprador"] == CPF
+    assert venda["cpf_comprador"] == "***.982.247-**"
     assert venda["data_venda"] == "2026-12-14"
     assert venda["preco"] == "80000.00"
     assert venda["codigo_pagamento"].startswith("PAG-")
@@ -131,8 +132,19 @@ def test_consultar_e_listar_vendas(client, publicar, comprar, pagar):
     assert len(client.get("/api/v1/vendas").json()) == 2
     efetivadas = client.get("/api/v1/vendas", params={"status": "EFETIVADA"}).json()
     assert [v["id"] for v in efetivadas] == [segunda["id"]]
-    do_cpf = client.get("/api/v1/vendas", params={"cpf": CPF}).json()
-    assert [v["id"] for v in do_cpf] == [primeira["id"]]
+
+
+def test_cpf_nao_aparece_inteiro_nem_serve_de_filtro(client, publicar, comprar):
+    comprar(publicar()["id"])
+    comprar(publicar()["id"], cpf="11144477735")
+
+    corpo = client.get("/api/v1/vendas", params={"cpf": CPF}).text
+    assert CPF not in corpo and "11144477735" not in corpo
+    assert corpo.count("cpf_comprador") == 2  # o parâmetro cpf é ignorado: não filtra
+
+
+def test_mascara_de_cpf_com_tamanho_inesperado():
+    assert mascarar_cpf("123") == "***.***.***-**"
 
 
 def test_compras_simultaneas_so_uma_vence(config, publicar, comprar):

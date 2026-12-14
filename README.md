@@ -24,7 +24,7 @@ O enunciado pede que os endpoints de listagem e de compra fiquem num serviço is
 | Veículos vendidos, do mais barato ao mais caro | `GET /api/v1/veiculos/vendidos` |
 | Efetuar a venda (CPF de quem comprou e data da venda) | `POST /api/v1/vendas` |
 | Webhook da entidade de pagamento (efetuado ou cancelado) | `POST /api/v1/pagamentos/webhook` |
-| Consultar e listar vendas | `GET /api/v1/vendas/{id}`, `GET /api/v1/vendas?status=&cpf=` |
+| Consultar e listar vendas | `GET /api/v1/vendas/{id}`, `GET /api/v1/vendas?status=` |
 
 Campos que não estavam no enunciado e que a modelagem pediu:
 
@@ -34,7 +34,7 @@ Campos que não estavam no enunciado e que a modelagem pediu:
 - **Preço da venda**: copiado do veículo no momento da compra.
 - **Versão do veículo**: número que cresce a cada edição no principal, para descartar mensagens repetidas ou fora de ordem.
 
-O CPF é validado pelos dígitos verificadores e guardado só com números. Se a data da venda não for enviada, vale a data do dia.
+O CPF é validado pelos dígitos verificadores e guardado só com números. Nas respostas ele sai mascarado (`***.982.247-**`) e não serve de filtro de busca, para a API não expor dados pessoais (LGPD). Se a data da venda não for enviada, vale a data do dia.
 
 ## Como foi implementado
 
