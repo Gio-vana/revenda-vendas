@@ -38,9 +38,14 @@ def comprar(dados: CompraEntrada, sessao: SessaoDep) -> Venda:
     return services.iniciar_compra(sessao, dados.veiculo_id, dados.cpf, dados.data_venda)
 
 
-@vendas.get("", response_model=list[VendaSaida], summary="Listar vendas")
-def listar(sessao: SessaoDep, status: StatusVenda | None = None, cpf: str | None = None) -> list[Venda]:
-    return services.listar_vendas(sessao, status=status, cpf=cpf)
+@vendas.get(
+    "",
+    response_model=list[VendaSaida],
+    summary="Listar vendas",
+    description="O CPF de quem comprou sai mascarado e não é aceito como filtro, para não expor dados pessoais.",
+)
+def listar(sessao: SessaoDep, status: StatusVenda | None = None) -> list[Venda]:
+    return services.listar_vendas(sessao, status=status)
 
 
 @vendas.get("/{venda_id}", response_model=VendaSaida, summary="Consultar venda")

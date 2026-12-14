@@ -110,12 +110,10 @@ def obter_venda(sessao: Session, venda_id: str) -> Venda:
     return venda
 
 
-def listar_vendas(sessao: Session, status: StatusVenda | None = None, cpf: str | None = None) -> list[Venda]:
+def listar_vendas(sessao: Session, status: StatusVenda | None = None) -> list[Venda]:
     consulta = select(Venda).order_by(Venda.criada_em.desc())
     if status:
         consulta = consulta.where(Venda.status == status)
-    if cpf:
-        consulta = consulta.where(Venda.cpf_comprador == cpf)
     return list(sessao.scalars(consulta))
 
 
